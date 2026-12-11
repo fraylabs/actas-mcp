@@ -12,6 +12,8 @@ Start at https://actas.dev/sign-up?ref=readme
 
 ## Before you install
 
+Free: 1 agent, 100 received emails a month on your own domain. No sending, no card.
+
 ActAs Pro: US$12/month or US$120/year plus applicable tax, as of this release. Current price and any free trial: https://actas.dev/pricing
 
 1. Sign up at https://actas.dev/sign-up?ref=readme and create an agent in your
@@ -36,7 +38,7 @@ the absolute path to your connection file:
   "mcpServers": {
     "actas": {
       "command": "npx",
-      "args": ["-y", "actas@0.9.2", "mcp"],
+      "args": ["-y", "actas@0.9.3", "mcp"],
       "env": {"ACTAS_CONNECTION_FILE": "/absolute/path/to/actas-identity.json"}
     }
   }
@@ -46,7 +48,7 @@ the absolute path to your connection file:
 Or install it once:
 
 ```sh
-npm install -g actas@0.9.2
+npm install -g actas@0.9.3
 actas mcp
 ```
 
