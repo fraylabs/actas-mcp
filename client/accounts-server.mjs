@@ -4,6 +4,13 @@ import {version} from './version.mjs';
 
 const ref=z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),path=z.string().regex(/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/).max(512);
 const select={accountRef:ref};
+const token=z.strictObject({token:path}),app=z.strictObject({appId:path,installationId:path,privateKey:path});
+const password=z.strictObject({password:path}),empty=z.strictObject({});
+const credentials={
+ github:z.union([token,app]),bluesky:z.strictObject({appPassword:path}),
+ reddit:z.strictObject({clientId:path,clientSecret:path,password:path}),x:password,instagram:password,discord:empty
+};
+const secretRefs=z.union([empty,token,app,credentials.bluesky,credentials.reddit,password]).optional();
 // Tools the remote endpoint (server/mcp.ts) does not serve; the server card lists the rest.
 export const remoteOmit=['actas_inbox_wait_for','actas_account_use'];
 export function createAccountsMcp(runtime,{omit=[]}={}){
@@ -33,7 +40,7 @@ export function createAccountsMcp(runtime,{omit=[]}={}){
   ['actas_identity_accounts','List this identity’s registry. Agents see only granted accounts.',{identityId:z.string().min(1).max(160).optional()}],
   ['actas_identity_account_close','Remove all ActAs grants and saved login; return external-deletion checklist (owner/management).',{identityId:z.string().min(1).max(160),registryId:z.string().min(1).max(512),revokeProvider:z.boolean().optional()}],
   ['actas_account_status','Read account status without exposing credentials.',select],
-  ['actas_account_connect','Connect and verify official API credentials saved in the product vault (owner/management).',{...select,platform:z.enum(['bluesky','github','reddit','x','instagram','discord']),handle:z.string().regex(/^[A-Za-z0-9_.-]+$/).max(120),email:z.string().email().max(254),identityId:z.string().min(1).max(160).optional(),secretRefs:z.record(z.enum(['token','appPassword','clientId','clientSecret','password','appId','installationId','privateKey']),path).optional()}],
+  ['actas_account_connect','Connect and verify official API credentials saved in the product vault (owner/management).',{...select,platform:z.enum(['bluesky','github','reddit','x','instagram','discord']),handle:z.string().regex(/^[A-Za-z0-9_.-]+$/).max(120),email:z.string().email().max(254),identityId:z.string().min(1).max(160).optional(),secretRefs}],
   ['actas_account_signup','Start or resume a saved account signup; pause for platform human checks.',{...select,resumeToken:z.string().max(160).optional()}],
   ['actas_account_login','Start or resume login for a saved account.',{...select,resumeToken:z.string().max(160).optional()}],
   ['actas_account_use','Run an owner-registered fixed consumer in the isolated ActAs runtime.',{...select,consumerId:z.string().uuid()}],
@@ -41,9 +48,15 @@ export function createAccountsMcp(runtime,{omit=[]}={}){
   ['actas_account_revoke','Revoke future ActAs account use and pending handles (owner/management).',select],
   ['actas_inbox_wait_for','Wait for a received verification message. Returns a private value handle; never the code/link.',{emailId:z.string().min(1).max(160),sender:z.string().email().max(254),subject:z.string().min(1).max(200),after:z.string().datetime(),linkOrigin:z.string().url().optional(),linkPath:z.string().max(1024).optional(),codePattern:z.string().max(30).optional(),timeoutMs:z.number().int().min(0).max(30000).optional()}]
  ];
- for(const [name,description,shape] of definitions.filter(([name])=>!omit.includes(name)))server.registerTool(name,{description,inputSchema:z.object(shape).strict()},async args=>{
-  try{const result=await runtime.invoke(name,args);return {content:[{type:'text',text:JSON.stringify(result)}]};}
-  catch(error){return {isError:true,content:[{type:'text',text:typeof error?.actasRefusal==='string'?error.actasRefusal+' No automatic retry was made.':'ActAs account operation failed. Check account status and permissions before retrying; no automatic retry was made.'}]};}
- });
+ for(const [name,description,shape] of definitions.filter(([name])=>!omit.includes(name))){
+  const schema=z.strictObject(shape);
+  const inputSchema=name==='actas_account_connect'?schema.refine(({platform,secretRefs})=>
+   !secretRefs||!Object.keys(secretRefs).length||credentials[platform].safeParse(secretRefs).success,
+   'Choose the credential references for this platform.'):schema;
+  server.registerTool(name,{description,inputSchema},async args=>{
+   try{const result=await runtime.invoke(name,args);return {content:[{type:'text',text:JSON.stringify(result)}]};}
+   catch(error){return {isError:true,content:[{type:'text',text:typeof error?.actasRefusal==='string'?error.actasRefusal+' No automatic retry was made.':'ActAs account operation failed. Check account status and permissions before retrying; no automatic retry was made.'}]};}
+  });
+ }
  return server;
 }
