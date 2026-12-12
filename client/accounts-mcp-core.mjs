@@ -52,7 +52,7 @@ export async function vaultLogin(request,scope,path){
  const totp=entry.login?.hasTotp?await read({action:'totp:code'}):null;
  return {path,signInMethod,ssoAccountId,username,email,password,totp:totp?{code:totp.code,secondsRemaining:totp.secondsRemaining}:null};
 }
-export function createAccountsRuntime({request,codesRequest=request,scope,identityId,browserAdapter,spawnChild,runConsumer,values=new PrivateValues()}){
+export function createAccountsRuntime({request,codesRequest=request,scope,identityId,browserAdapter,runConsumer,values=new PrivateValues()}){
  const call=(route,body={})=>request('/account-tools'+route,'POST',{...body,...scope});
  const inbox=args=>waitForInbox(args,args.codePattern?codesRequest:request,values);
  const flows=new Map();

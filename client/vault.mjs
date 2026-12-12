@@ -1,6 +1,5 @@
-import {readFile,open,rename,unlink,lstat,chmod,readdir} from 'node:fs/promises';
+import {readFile,open,rename,unlink,lstat,chmod} from 'node:fs/promises';
 import {join,dirname,resolve} from 'node:path';
-import {homedir} from 'node:os';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {StringDecoder} from 'node:string_decoder';
