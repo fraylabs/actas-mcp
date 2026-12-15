@@ -42,3 +42,40 @@ export async function waitForInbox(args,request,values){
  if(!args.codePattern){const u=new URL(value);if(u.origin!==args.linkOrigin||u.pathname!==args.linkPath||u.username||u.password||u.hash)throw Error('Verification link outside scope.');}
  return {status:'matched',...values.put(value)};
 }
+
+// Setup uses emails:read. Keep message headers and bodies inside the CLI.
+export async function waitForTestCode(args,request,now=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ const testSender='notifications@mail.actas.dev',testSubject='Your ActAs test code';
+ const [emailId,mode,afterFlag,after,fromFlag,sender=testSender,subjectFlag,subject=testSubject]=args;
+ const start=Date.parse(after),deadline=start+300000;
+ if(!emailId||mode!=='--test-code'||afterFlag!=='--after'||!Number.isFinite(start)||new Date(start).toISOString()!==after||start>now()||
+    !(args.length===4||args.length===8&&fromFlag==='--from'&&subjectFlag==='--subject')||
+    !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(sender)||!subject.trim()||/[\r\n]/.test(subject))throw Error('Expected inbox, --test-code --after <UTC time> and optionally --from <sender> --subject <subject>.');
+ const path='/emails/'+encodeURIComponent(emailId)+'/messages';
+ const system=sender.toLowerCase()===testSender&&subject===testSubject;
+ const pattern=system?/^Your ActAs test code is (\d{6})\.$/:/^Test code: (\d{6})$/;
+ function expected(message){
+  if(message?.untrusted!==true||message.sender_check?.domain_verified!==true||!message.labels?.includes('received'))return;
+  const timestamp=Date.parse(message.timestamp);
+  if(!(timestamp>start&&timestamp<=now()))return;
+  const data=mailContent(message);
+  if(senderAddress(data?.from)===sender.toLowerCase()&&data.subject===subject)return data;
+ }
+ while(now()<deadline){
+  const {messages}=await request(path);
+  if(now()>=deadline)break;
+  const matches=messages.filter(expected);
+  // The list is capped at 50. Do not guess if another fresh match could be hidden.
+  if(matches.length>1||(messages.length>=50&&messages.every(m=>Date.parse(m.timestamp)>start)))return {status:'ambiguous'};
+  if(matches.length===1){
+   const [row]=matches;
+   const detail=await request(path+'/'+encodeURIComponent(row.message_id));
+   if(now()>=deadline)break;
+   const code=expected(detail)?.text.trim().match(pattern)?.[1];
+   if(!code||detail.message_id!==row.message_id||detail.timestamp!==row.timestamp)return {status:'ambiguous'};
+   return {status:'matched',code};
+  }
+  await sleep(Math.max(0,Math.min(15000,deadline-now())));
+ }
+ return {status:'timeout'};
+}

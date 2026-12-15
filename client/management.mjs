@@ -1,5 +1,5 @@
 import {readFile,open} from 'node:fs/promises';
-import {identityRequest,readIdentityConnection} from './identity.mjs';
+import {DomainRequestRefusal,identityRequest,readIdentityConnection} from './identity.mjs';
 export const managementHelp=`Workspace management
   actas connect ./mgmt.json
   actas identity list
@@ -69,6 +69,10 @@ export async function runManagementCommand(args){
    else throw Error('Invalid management command. Run actas help.');
   }
   if(result!==null)process.stdout.write(JSON.stringify(result,null,2)+'\n');
- }catch{process.stderr.write(JSON.stringify({status:'failed',message:'Management command failed. Check arguments, access and private output file; reconcile uncertain issuance in Access before retrying.'})+'\n');process.exitCode=1;}
+ }catch(error){
+  const message=error instanceof DomainRequestRefusal?error.message:'Management command failed. Check arguments, access and private output file; reconcile uncertain issuance in Access before retrying.';
+  process.stderr.write(JSON.stringify({status:'failed',message})+'\n');
+  process.exitCode=1;
+ }
  return true;
 }

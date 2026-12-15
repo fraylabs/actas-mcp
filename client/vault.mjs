@@ -1,6 +1,5 @@
-import {readFile,open,rename,unlink,lstat,chmod,readdir} from 'node:fs/promises';
+import {readFile,open,rename,unlink,lstat,chmod} from 'node:fs/promises';
 import {join,dirname,resolve} from 'node:path';
-import {homedir} from 'node:os';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {StringDecoder} from 'node:string_decoder';
@@ -78,13 +77,22 @@ export async function syncEnv(directory,values,{force=false,dryRun=false}={}){
  const updates=new Map(),actions=[];for(const [key,value] of Object.entries(values)){keyNames(key);if(existing[key]&&!force){actions.push({key,action:'kept-existing'});continue;}updates.set(key,encodeEnv(value));actions.push({key,action:Object.hasOwn(existing,key)?'updated':'added'});}
  if(!dryRun&&updates.size){
   // Remove complete multiline assignments, preserve unrelated lines/comments.
+  const newline=raw.includes('\r\n')?'\r\n':'\n';
   const lines=raw.split(/\r?\n/),out=[];const consumed=new Set();
-  for(let i=0;i<lines.length;i++){const match=/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(lines[i]);if(!match||!updates.has(match[1])){out.push(lines[i]);continue;}
-   const v=match[2],q=v[0];if(['"',"'",'`'].includes(q)&&!v.slice(1).includes(q)){while(++i<lines.length&&!lines[i].includes(q)){} }
+  for(let i=0;i<lines.length;i++){const match=/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(lines[i]);if(!match){out.push(lines[i]);continue;}
+   const start=i,v=match[2],q=v[0];
+   if(['"',"'",'`'].includes(q)&&!v.slice(1).includes(q)){
+    while(++i<lines.length&&!lines[i].includes(q)){}
+    if(i===lines.length)throw Error('Unterminated dotenv value. Nothing written.');
+   }
+   if(!updates.has(match[1])){for(let j=start;j<=i;j++)out.push(lines[j]);continue;}
    if(!consumed.has(match[1]))out.push(match[1]+'='+updates.get(match[1]));consumed.add(match[1]);
   }
   for(const [k,v] of updates)if(!consumed.has(k))out.push(k+'='+v);
-  const next=out.join('\n').replace(/\n*$/,'')+'\n';const parsed=parseEnv(next);for(const [key] of updates)if(parsed[key]!==values[key])throw Error('Env serialization could not preserve the value. Nothing written.');
+  const next=out.join(newline).replace(/[\r\n]*$/,'')+newline;const parsed=parseEnv(next);for(const [key] of updates)if(parsed[key]!==values[key])throw Error('Env serialization could not preserve the value. Nothing written.');
+  for(const key of new Set([...Object.keys(existing),...Object.keys(parsed)])){
+   if(!updates.has(key)&&parsed[key]!==existing[key])throw Error('Env serialization changed another value. Nothing written.');
+  }
   const temp=join(dirname(file),'.actas-env-'+randomUUID());let handle;try{handle=await open(temp,'wx',0o600);await handle.writeFile(next);await handle.close();handle=null;await rename(temp,file);await chmod(file,0o600);}finally{await handle?.close();await unlink(temp).catch(()=>{});}
  }
  return {target:file,dryRun,actions};
