@@ -37,7 +37,7 @@ export async function identityRequest(connection,route,method='GET',body,extraHe
  try{response=await fetch(connection.apiUrl+'/api/v1'+route,{method,redirect:'error',headers:{Origin:connection.apiUrl,Authorization:'Bearer '+connection.token,'Content-Type':'application/json',...extraHeaders},signal:AbortSignal.timeout(timeoutMs),...(body===undefined?{}:{body:JSON.stringify(body)})});}catch{throw Error('ActAs could not be reached. No automatic retry was made.');}
  if(!response.ok){
   const error=Error(response.status===401?'Access expired or was revoked. Reconnect through your workspace.':response.status===403?'This connection does not permit that action.':`ActAs request failed (${response.status}).`);
-  if(response.status===403){const message=(await response.json().catch(()=>null))?.error?.message;if(typeof message==='string'){error.message=message;error.actasRefusal=message;}}
+  if(response.status===403||route==='/code-delegations'&&response.status===409){const message=(await response.json().catch(()=>null))?.error?.message;if(typeof message==='string'){error.message=message;error.actasRefusal=message;}}
   else if(domainChange&&(response.status===429||response.status===503)){
    const detail=(await response.json().catch(()=>null))?.error;
    if(domainRefusalCodes.has(detail?.code)&&typeof detail.message==='string')throw new DomainRequestRefusal(detail.message);
@@ -69,8 +69,8 @@ export const identityHelp=`ActAs — identity, email and accounts for agents
   actas mail reply <inbox-id> <message-id> --key <stable-key>  Reply with JSON on stdin
   actas secret <resource-id>        Retrieve a permitted secret
 
-Make a connection in the agent's Connection tab in your workspace (Connect CLI, Create connection,
-then Download connection). Revoke it there with Revoke access.
+In the agent’s Connection tab, choose Connect CLI. For the CLI inbox test, choose Full email.
+Choose Create connection, then Download connection. Revoke it there with Revoke access.
 Secret retrieval and message reads can return sensitive values; use only in the
 intended authorized runtime. Never pass secret values as command arguments.
 Sending from your own domain starts once ActAs has approved that domain for sending. Email support@actas.dev to ask.

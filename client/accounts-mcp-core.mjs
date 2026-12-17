@@ -85,6 +85,7 @@ export function createAccountsRuntime({request,codesRequest=request,scope,identi
    case 'actas_domains_add':return request('/domains','POST',{ownerId:scope.ownerId,domain:args.domain});
    case 'actas_domains_verify':return request('/domains/'+encodeURIComponent(args.domain)+'/verify','POST',{});
    case 'actas_domains_remove':return request('/domains/'+encodeURIComponent(args.domain),'DELETE');
+   case 'actas_manage_email_codes':return request('/code-delegations','POST',args);
    case 'actas_identity_create':{
     const {inbox,...fields}=args,identity=await request('/identities','POST',{...fields,...scope});if(!inbox)return identity;
     const mailbox=await request('/identities/'+encodeURIComponent(identity.id)+'/email','POST',{});
